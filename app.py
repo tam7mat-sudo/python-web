@@ -300,10 +300,11 @@ NAV = [("/", "⌂", "Tổng quan"), ("/products", "▦", "Sản phẩm"),
 
 
 def sidebar():
+    is_admin = session.get("role") == "admin"
     links = "".join(
         f'<a class="nav{" active" if request.path == url else ""}" href="{url}">'
         f'<span class="ic">{icon}</span>{label}</a>'
-        for url, icon, label in NAV)
+        for url, icon, label in NAV if is_admin or url != "/users")
     return f"""
 <div class="sidebar">
  <div class="logo"><div class="logo-badge">🛒</div><b>e_shop</b></div>
@@ -311,7 +312,8 @@ def sidebar():
  <div class="nav-label">Menu chính</div>
  {links}
  <div class="spacer"></div>
- <div class="who">👤 {session.get('email', '')}<br><span class="role">Quản trị viên</span></div>
+ <div class="who">👤 {session.get('email', '')}<br>
+ <span class="role">{'👑 ADMIN - quyền cao nhất' if session.get('role') == 'admin' else '🙂 Người dùng'}</span></div>
  <a class="logout" href="/logout">⏻ Đăng xuất</a>
 </div>"""
 
@@ -362,24 +364,24 @@ PAGE = """
  <button class="clear" onclick="xoaTim()" title="Xóa tìm kiếm">✕</button></div>
  <span class="count" id="rowCount">Đang hiện {{ rows|length }} dòng</span>
  {% if grid %}<button class="btn ghost small" onclick="doiKieuXem(this)">▦ Xem dạng thẻ</button>{% endif %}
- <button class="btn small" onclick="moFormThem()">＋ Thêm mới</button>
+ {% if is_admin %}<button class="btn small" onclick="moFormThem()">＋ Thêm mới</button>{% endif %}
 </div>
 <div class="table-wrap" id="tableWrap">
 <table><thead><tr>
 {% for c in columns %}<th onclick="sapXep({{ loop.index0 }},this)">{{ c }}<span class="arrow"> ⇅</span></th>{% endfor %}
-<th>Thao tác</th></tr></thead>
+{% if is_admin %}<th>Thao tác</th>{% endif %}</tr></thead>
 <tbody>
 {% for row in rows %}
 <tr>{% for cell in row %}
 {% if loop.first %}<td><span class="id-chip">#{{ cell }}</span></td>
 {% elif columns[loop.index0] == 'price' %}<td class="price">{{ cell }}</td>
 {% else %}<td>{{ cell }}</td>{% endif %}{% endfor %}
-<td><div class="row-actions">
+{% if is_admin %}<td><div class="row-actions">
 <a class="btn amber small" href="{{ edit_url }}/{{ row[0] }}">✎ Sửa</a>
 <form method="post" action="{{ delete_url }}/{{ row[0] }}"
  onsubmit="return hoiXoa(this,'dòng #{{ row[0] }}')">
 <button class="btn danger small" type="submit">🗑 Xóa</button></form>
-</div></td></tr>
+</div></td>{% endif %}</tr>
 {% endfor %}
 </tbody></table>
 <p class="empty" id="noResult" style="display:none">Không tìm thấy dòng nào khớp. 🔎</p>
@@ -394,17 +396,17 @@ PAGE = """
  <div class="desc">{{ row[2] or '' }}</div>
  <div class="meta"><span class="price" style="font-weight:800;color:var(--green)">{{ row[3] }}</span>
  <span class="badge {{ 'low' if row[4] <= 5 else 'ok' }}">Còn {{ row[4] }}</span></div>
- <div class="row-actions">
+ {% if is_admin %}<div class="row-actions">
  <a class="btn amber small" href="{{ edit_url }}/{{ row[0] }}">✎ Sửa</a>
  <form method="post" action="{{ delete_url }}/{{ row[0] }}"
   onsubmit="return hoiXoa(this,'{{ row[1] }}')">
  <button class="btn danger small" type="submit">🗑 Xóa</button></form>
- </div>
+ </div>{% endif %}
 </div>
 {% endfor %}
 </div>
 {% endif %}
-<form class="add" id="addForm" method="post" action="{{ add_url }}">
+{% if is_admin %}<form class="add" id="addForm" method="post" action="{{ add_url }}">
 <h4>＋ Thêm {{ title|lower }} mới</h4>
 <div class="fields">
 {% for f in fields %}<label>{{ f }}
@@ -415,7 +417,7 @@ PAGE = """
 </div>
 <button class="btn" type="submit">✔ Lưu vào database</button>
 <button class="btn ghost" type="button" onclick="moFormThem()">Đóng</button>
-</form>
+</form>{% endif %}
 </main>
 </div>
 """ + MODAL + SCRIPT + """
@@ -437,13 +439,13 @@ DASHBOARD = """
 """ + TOP_ACTIONS + """
 <p class="hint">Toàn bộ số liệu lấy trực tiếp từ database qua DAO. Bấm vào thẻ để đi tới trang tương ứng.</p></div>
 <div class="hero">
- <h2>Xin chào, Quản trị viên 👋</h2>
+ <h2>Xin chào, {{ '👑 ADMIN' if is_admin else 'bạn' }} 👋</h2>
  <p>Đây là trung tâm điều khiển e_shop: sản phẩm, đơn hàng, doanh thu và báo cáo, tất cả trong một nơi.</p>
  <div class="row">
   <a class="btn" href="/products">▦ Quản lý sản phẩm</a>
   <a class="btn" href="/orders">✎ Xem đơn hàng</a>
-  <form method="post" action="/seed" style="display:inline">
-  <button class="btn" type="submit">✨ Tạo dữ liệu mẫu</button></form>
+  {% if is_admin %}<form method="post" action="/seed" style="display:inline">
+  <button class="btn" type="submit">✨ Tạo dữ liệu mẫu</button></form>{% endif %}
  </div>
 </div>
 <div class="cards">
@@ -478,7 +480,7 @@ DASHBOARD = """
 <span class="bar"><i data-w="{{ pct }}"></i></span><b>{{ qty }}</b></div>
 {% else %}<p class="empty">Chưa có sản phẩm nào</p>{% endfor %}
 </div>
-<div class="box"><h4>⬇ Dữ liệu &amp; báo cáo</h4>
+{% if is_admin %}<div class="box"><h4>⬇ Dữ liệu &amp; báo cáo</h4>
 <div class="pill-links">
 <a href="/export/products.csv">⬇ Sản phẩm .csv</a>
 <a href="/export/orders.csv">⬇ Đơn hàng .csv</a>
@@ -488,8 +490,8 @@ DASHBOARD = """
 <button class="btn" type="submit">✨ Tạo dữ liệu mẫu (8 điện thoại Trung Quốc)</button></form>
 <p style="color:var(--muted);font-size:13px;margin:12px 0 0">
 Bấm nhiều lần không bị trùng, máy tự bỏ qua sản phẩm đã có.</p>
-</div>
-<div class="box"><h4>⚡ Thao tác nhanh</h4>
+</div>{% endif %}
+{% if is_admin %}<div class="box"><h4>⚡ Thao tác nhanh</h4>
 <div class="pill-links">
 <a href="/products">＋ Thêm sản phẩm</a>
 <a href="/categories">＋ Thêm danh mục</a>
@@ -499,7 +501,10 @@ Bấm nhiều lần không bị trùng, máy tự bỏ qua sản phẩm đã có
 </div>
 <p style="color:var(--muted);font-size:13px;margin:4px 0 0">
 Mọi nút thêm / sửa / xóa đều gọi DAO viết tay (insert, update, delete), không dùng ORM.</p>
-</div>
+</div>{% else %}<div class="box"><h4>🙂 Tài khoản người dùng</h4>
+<p style="color:var(--muted);margin:0;line-height:1.7">Bạn xem được sản phẩm, danh mục và
+đơn hàng của chính mình. Thêm / sửa / xóa dữ liệu là quyền của
+<b>👑 ADMIN</b>, giống root trong Kali Linux.</p></div>{% endif %}
 </div>
 </main>
 </div>
@@ -532,6 +537,10 @@ LOGIN = """
 <button type="button" onclick="hienMatKhau(this)">Hiện</button>
 </div>
 <button class="btn" type="submit">Đăng nhập →</button>
+<p style="margin-top:16px">Chưa có tài khoản?
+<a href="/register" style="color:#7c3aed;font-weight:800">Đăng ký ngay</a></p>
+<p style="font-size:12.5px;margin-top:4px">👑 ADMIN: toàn quyền quản lý &nbsp;•&nbsp;
+🙂 Người dùng: xem sản phẩm và đơn của mình</p>
 <p style="margin-top:16px;font-size:12.5px">e_shop - Python thuần, Flask + DAO viết tay</p>
 </form>
 </div>
@@ -542,6 +551,75 @@ function dienSan(){document.getElementById('email').value='admin@eshop.local';
 function hienMatKhau(btn){var p=document.getElementById('password');
  var show=p.type==='password';p.type=show?'text':'password';
  btn.textContent=show?'Ẩn':'Hiện';}
+</script>
+</body></html>
+"""
+
+
+REGISTER = """
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>e_shop - Đăng ký</title>
+""" + STYLE + """
+</head><body>
+<div class="login-wrap">
+<form class="login" method="post" action="/register" onsubmit="return kiemTra()">
+<div class="logo-badge">✨</div>
+<h2>Đăng ký tài khoản</h2>
+<p>Tạo tài khoản người dùng để xem sản phẩm và đơn hàng của bạn</p>
+{% if error %}<p class="err">⚠️ {{ error }}</p>{% endif %}
+<label>Email</label>
+<input id="email" name="email" type="email" placeholder="vd: ten@eshop.local"
+ value="{{ email or '' }}" autocomplete="username" required>
+<label>Mật khẩu (ít nhất 6 ký tự)</label>
+<div class="pass-wrap">
+<input id="password" name="password" type="password" autocomplete="new-password"
+ placeholder="Nhập mật khẩu..." required>
+<button type="button" onclick="hienMatKhau('password',this)">Hiện</button>
+</div>
+<div style="height:7px;border-radius:99px;background:var(--line);margin-top:9px;overflow:hidden">
+<i id="strength" style="display:block;height:100%;width:0;border-radius:99px;transition:.3s;
+background:linear-gradient(90deg,#dc2626,#f59e0b,#16a34a)"></i></div>
+<p id="strengthText" style="text-align:left;font-size:12.5px;margin:5px 0 0"></p>
+<label>Xác nhận mật khẩu</label>
+<div class="pass-wrap">
+<input id="confirm" name="confirm" type="password" autocomplete="new-password"
+ placeholder="Nhập lại mật khẩu..." required>
+<button type="button" onclick="hienMatKhau('confirm',this)">Hiện</button>
+</div>
+<p id="matchText" style="text-align:left;font-size:12.5px;margin:6px 0 0;font-weight:700"></p>
+<button class="btn" type="submit">Tạo tài khoản 🎉</button>
+<p style="margin-top:16px">Đã có tài khoản?
+<a href="/login" style="color:#7c3aed;font-weight:800">Đăng nhập</a></p>
+<p style="font-size:12.5px;margin-top:4px">Tài khoản đăng ký là 🙂 Người dùng.
+👑 ADMIN do quản trị cấp quyền trong trang Người dùng.</p>
+</form>
+</div>
+<script>
+if(localStorage.getItem('eshop-theme')==='dark')document.body.classList.add('dark');
+function hienMatKhau(id,btn){var p=document.getElementById(id);
+ var show=p.type==='password';p.type=show?'text':'password';
+ btn.textContent=show?'Ẩn':'Hiện';}
+var pw=document.getElementById('password'),cf=document.getElementById('confirm');
+function capNhat(){
+ var v=pw.value,score=0;
+ if(v.length>=6)score++;if(v.length>=10)score++;
+ if(/[0-9]/.test(v))score++;if(/[A-Z]/.test(v)||/[^A-Za-z0-9]/.test(v))score++;
+ document.getElementById('strength').style.width=(score*25)+'%';
+ document.getElementById('strengthText').textContent=
+  !v?'':['Rất yếu 😬','Yếu','Trung bình','Khá mạnh 💪','Rất mạnh 🔥'][score];
+ var m=document.getElementById('matchText');
+ if(!cf.value){m.textContent='';}
+ else if(cf.value===v){m.textContent='✅ Hai mật khẩu khớp nhau';m.style.color='#16a34a';}
+ else{m.textContent='❌ Hai mật khẩu chưa khớp';m.style.color='#dc2626';}
+}
+pw.addEventListener('input',capNhat);cf.addEventListener('input',capNhat);
+function kiemTra(){
+ if(pw.value.length<6){alert('Mật khẩu phải ít nhất 6 ký tự.');return false;}
+ if(pw.value!==cf.value){alert('Xác nhận mật khẩu chưa khớp.');cf.focus();return false;}
+ return true;
+}
 </script>
 </body></html>
 """
@@ -595,13 +673,25 @@ def handle_db_error(e):
     return redirect(request.referrer or url_for("dashboard"))
 
 
+def is_admin():
+    return session.get("role") == "admin"
+
+
+def admin_only():
+    """Chi ADMIN (quyen cao nhat, nhu root) moi duoc sua du lieu."""
+    if is_admin():
+        return None
+    flash("⛔ Chỉ 👑 ADMIN mới có quyền này. Tài khoản người dùng chỉ xem được.")
+    return redirect(request.referrer or url_for("dashboard"))
+
+
 def money(value):
     return f"{value:,.0f} VND".replace(",", ".")
 
 
 @app.before_request
 def require_login():
-    if request.endpoint in ("login", "static"):
+    if request.endpoint in ("login", "register", "static"):
         return None
     if not session.get("email"):
         return redirect(url_for("login"))
@@ -613,18 +703,43 @@ def login():
     if request.method == "POST":
         email = request.form.get("email", "").strip()
         password = request.form.get("password", "")
-        ok = (email == ADMIN_EMAIL and password == ADMIN_PASSWORD)
-        if not ok:
-            for user in user_dao.find_all():
-                if user.email == email and user.password == password:
-                    ok = True
-                    break
-        if ok:
-            session["email"] = email
-            flash(f"Xin chào {email}, đăng nhập thành công.")
+        if email == ADMIN_EMAIL and password == ADMIN_PASSWORD:
+            session.update(email=email, role="admin", user_id=None)
+            flash("Xin chào 👑 ADMIN, bạn có toàn quyền quản lý hệ thống.")
             return redirect(url_for("dashboard"))
+        for user in user_dao.find_all():
+            if user.email == email and user.password == password:
+                session.update(email=email, role=user.role or "customer",
+                               user_id=user.id)
+                flash(f"Xin chào {email}, đăng nhập thành công.")
+                return redirect(url_for("dashboard"))
         return render_template_string(LOGIN, error="Sai email hoặc mật khẩu."), 401
     return render_template_string(LOGIN, error=None)
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip()
+        password = request.form.get("password", "")
+        confirm = request.form.get("confirm", "")
+        error = None
+        if "@" not in email or "." not in email:
+            error = "Email chưa đúng định dạng."
+        elif len(password) < 6:
+            error = "Mật khẩu phải ít nhất 6 ký tự."
+        elif password != confirm:
+            error = "Xác nhận mật khẩu chưa khớp."
+        elif email == ADMIN_EMAIL or any(u.email == email for u in user_dao.find_all()):
+            error = "Email này đã có tài khoản, hãy đăng nhập."
+        if error:
+            return render_template_string(REGISTER, error=error, email=email), 400
+        user_id = user_dao.insert(User(email=email, password=password,
+                                       role="customer"))
+        session.update(email=email, role="customer", user_id=user_id)
+        flash(f"🎉 Đăng ký thành công, chào mừng {email}!")
+        return redirect(url_for("dashboard"))
+    return render_template_string(REGISTER, error=None, email="")
 
 
 @app.route("/logout")
@@ -639,7 +754,8 @@ def render(title, icon, hint, columns, rows, fields, add_url, delete_url,
         PAGE, title=title, icon=icon, hint=hint, columns=columns, rows=rows,
         fields=fields, add_url=add_url, delete_url=delete_url,
         edit_url=delete_url.replace("/delete", "/edit"),
-        grid=grid, sidebar=sidebar(), error=error, options=options or {})
+        grid=grid, sidebar=sidebar(), error=error, options=options or {},
+        is_admin=is_admin())
 
 
 @app.route("/")
@@ -660,7 +776,7 @@ def dashboard():
         ("Doanh thu đã thu", money(revenue), "💰", "#16a34a", "/orders", True),
     ]
     return render_template_string(
-        DASHBOARD, cards=cards, sidebar=sidebar(), error=None,
+        DASHBOARD, cards=cards, sidebar=sidebar(), error=None, is_admin=is_admin(),
         low_stock=[(p.name, p.quantity) for p in products if p.quantity <= 10],
         most_viewed=[(p.name, p.view)
                      for p in sorted(products, key=lambda p: p.view, reverse=True)[:5]],
@@ -673,6 +789,9 @@ def dashboard():
 
 @app.route("/seed", methods=["POST"])
 def seed():
+    guard = admin_only()
+    if guard:
+        return guard
     """Them du lieu mau: 8 dien thoai Trung Quoc, khong them trung ten."""
     categories = category_dao.find_all()
     if not categories:
@@ -729,6 +848,9 @@ def _csv_response(filename, header, rows):
 
 @app.route("/export/products.csv")
 def export_products():
+    guard = admin_only()
+    if guard:
+        return guard
     rows = [(p.id, p.name, p.description, str(p.price), p.quantity, p.view, p.category_id)
             for p in product_dao.find_all()]
     return _csv_response("products.csv",
@@ -738,6 +860,9 @@ def export_products():
 
 @app.route("/export/orders.csv")
 def export_orders():
+    guard = admin_only()
+    if guard:
+        return guard
     rows = [(o.id, o.code, o.status, o.user_id, o.created_at)
             for o in order_dao.find_all()]
     return _csv_response("orders.csv",
@@ -746,6 +871,9 @@ def export_orders():
 
 @app.route("/export/report.txt")
 def export_report():
+    guard = admin_only()
+    if guard:
+        return guard
     products = product_dao.find_all()
     orders = order_dao.find_all()
     items = order_item_dao.find_all()
@@ -779,6 +907,9 @@ def products():
 
 @app.route("/products/add", methods=["POST"])
 def add_product():
+    guard = admin_only()
+    if guard:
+        return guard
     f = request.form
     try:
         product_dao.insert(Product(
@@ -793,6 +924,9 @@ def add_product():
 
 @app.route("/products/delete/<int:row_id>", methods=["POST"])
 def delete_product(row_id):
+    guard = admin_only()
+    if guard:
+        return guard
     product_dao.delete(row_id)
     flash(f"Đã xóa sản phẩm #{row_id}.")
     return redirect(url_for("products"))
@@ -808,6 +942,9 @@ def categories():
 
 @app.route("/categories/add", methods=["POST"])
 def add_category():
+    guard = admin_only()
+    if guard:
+        return guard
     category_dao.insert(Category(name=request.form["name"], thumbnail=None))
     flash(f"Đã thêm danh mục {request.form['name']}.")
     return redirect(url_for("categories"))
@@ -815,6 +952,9 @@ def add_category():
 
 @app.route("/categories/delete/<int:row_id>", methods=["POST"])
 def delete_category(row_id):
+    guard = admin_only()
+    if guard:
+        return guard
     category_dao.delete(row_id)
     flash(f"Đã xóa danh mục #{row_id}.")
     return redirect(url_for("categories"))
@@ -822,6 +962,9 @@ def delete_category(row_id):
 
 @app.route("/users")
 def users():
+    guard = admin_only()
+    if guard:
+        return guard
     rows = [(u.id, u.email, u.role) for u in user_dao.find_all()]
     return render("Người dùng", "◉", "Tài khoản đăng nhập hệ thống và vai trò của họ.",
                   ["id", "email", "role"], rows,
@@ -831,6 +974,9 @@ def users():
 
 @app.route("/users/add", methods=["POST"])
 def add_user():
+    guard = admin_only()
+    if guard:
+        return guard
     f = request.form
     user_dao.insert(User(email=f["email"], password=f["password"],
                          role=f["role"] or "customer"))
@@ -840,6 +986,9 @@ def add_user():
 
 @app.route("/users/delete/<int:row_id>", methods=["POST"])
 def delete_user(row_id):
+    guard = admin_only()
+    if guard:
+        return guard
     user_dao.delete(row_id)
     flash(f"Đã xóa người dùng #{row_id}.")
     return redirect(url_for("users"))
@@ -847,9 +996,11 @@ def delete_user(row_id):
 
 @app.route("/orders")
 def orders():
-    rows = [(o.id, o.code, o.status, o.user_id, o.created_at)
-            for o in order_dao.find_all()]
-    return render("Đơn hàng", "✎", "Đơn của khách, trạng thái pending là đang chờ xử lý.",
+    all_orders = order_dao.find_all()
+    if not is_admin():
+        all_orders = [o for o in all_orders if o.user_id == session.get("user_id")]
+    rows = [(o.id, o.code, o.status, o.user_id, o.created_at) for o in all_orders]
+    return render("Đơn hàng", "✎", "Đơn của khách, trạng thái pending là đang chờ xử lý." if is_admin() else "Đây là đơn hàng của chính bạn.",
                   ["id", "code", "status", "user_id", "created_at"],
                   rows, ["code", "status", "user_id"],
                   "/orders/add", "/orders/delete",
@@ -859,6 +1010,9 @@ def orders():
 
 @app.route("/orders/add", methods=["POST"])
 def add_order():
+    guard = admin_only()
+    if guard:
+        return guard
     f = request.form
     try:
         user_id = int(f["user_id"])
@@ -872,6 +1026,9 @@ def add_order():
 
 @app.route("/orders/delete/<int:row_id>", methods=["POST"])
 def delete_order(row_id):
+    guard = admin_only()
+    if guard:
+        return guard
     order_dao.delete(row_id)
     flash(f"Đã xóa đơn hàng #{row_id}.")
     return redirect(url_for("orders"))
@@ -884,6 +1041,9 @@ def edit_form(title, fields, back):
 
 @app.route("/products/edit/<int:row_id>", methods=["GET", "POST"])
 def edit_product(row_id):
+    guard = admin_only()
+    if guard:
+        return guard
     product = product_dao.find(row_id)
     if product is None:
         return "Không tìm thấy sản phẩm.", 404
@@ -908,6 +1068,9 @@ def edit_product(row_id):
 
 @app.route("/categories/edit/<int:row_id>", methods=["GET", "POST"])
 def edit_category(row_id):
+    guard = admin_only()
+    if guard:
+        return guard
     category = category_dao.find(row_id)
     if category is None:
         return "Không tìm thấy danh mục.", 404
@@ -921,6 +1084,9 @@ def edit_category(row_id):
 
 @app.route("/users/edit/<int:row_id>", methods=["GET", "POST"])
 def edit_user(row_id):
+    guard = admin_only()
+    if guard:
+        return guard
     user = user_dao.find(row_id)
     if user is None:
         return "Không tìm thấy người dùng.", 404
@@ -939,6 +1105,9 @@ def edit_user(row_id):
 
 @app.route("/orders/edit/<int:row_id>", methods=["GET", "POST"])
 def edit_order(row_id):
+    guard = admin_only()
+    if guard:
+        return guard
     order = order_dao.find(row_id)
     if order is None:
         return "Không tìm thấy đơn hàng.", 404
