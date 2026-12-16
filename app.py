@@ -407,7 +407,11 @@ PAGE = """
 <form class="add" id="addForm" method="post" action="{{ add_url }}">
 <h4>＋ Thêm {{ title|lower }} mới</h4>
 <div class="fields">
-{% for f in fields %}<label>{{ f }}<input name="{{ f }}" placeholder="Nhập {{ f }}..."></label>{% endfor %}
+{% for f in fields %}<label>{{ f }}
+{% if f in options %}<select name="{{ f }}">
+{% for val, label in options[f] %}<option value="{{ val }}">{{ label }}</option>{% endfor %}
+</select>{% else %}<input name="{{ f }}" placeholder="Nhập {{ f }}...">{% endif %}
+</label>{% endfor %}
 </div>
 <button class="btn" type="submit">✔ Lưu vào database</button>
 <button class="btn ghost" type="button" onclick="moFormThem()">Đóng</button>
@@ -571,6 +575,26 @@ EDIT_PAGE = """
 """
 
 
+@app.errorhandler(Exception)
+def handle_db_error(e):
+    """Loi database (khoa ngoai, trung du lieu...) hien thong bao de hieu."""
+    from werkzeug.exceptions import HTTPException
+    if isinstance(e, HTTPException):
+        return e
+    msg = str(e)
+    if "foreign key" in msg:
+        friendly = ("Không lưu được: dữ liệu liên kết không tồn tại. "
+                    "Ví dụ đơn hàng phải thuộc về một người dùng đã có, "
+                    "sản phẩm phải thuộc danh mục đã có. "
+                    "Hãy thêm người dùng/danh mục trước, rồi chọn trong ô thả xuống.")
+    elif "Duplicate" in msg:
+        friendly = "Không lưu được: dữ liệu này đã tồn tại (bị trùng)."
+    else:
+        friendly = f"Không lưu được, database báo lỗi: {msg}"
+    flash(friendly)
+    return redirect(request.referrer or url_for("dashboard"))
+
+
 def money(value):
     return f"{value:,.0f} VND".replace(",", ".")
 
@@ -610,12 +634,12 @@ def logout():
 
 
 def render(title, icon, hint, columns, rows, fields, add_url, delete_url,
-           grid=False, error=None):
+           grid=False, error=None, options=None):
     return render_template_string(
         PAGE, title=title, icon=icon, hint=hint, columns=columns, rows=rows,
         fields=fields, add_url=add_url, delete_url=delete_url,
         edit_url=delete_url.replace("/delete", "/edit"),
-        grid=grid, sidebar=sidebar(), error=error)
+        grid=grid, sidebar=sidebar(), error=error, options=options or {})
 
 
 @app.route("/")
@@ -673,6 +697,20 @@ def seed():
                                        price=Decimal(price), quantity=quantity,
                                        view=0, category_id=category.id))
             added += 1
+    if not user_dao.find_all():
+        user_dao.insert(User(email="khach@eshop.local", password="123456",
+                             role="customer"))
+    if not order_dao.find_all():
+        demo_user = user_dao.find_all()[0]
+        order_id = order_dao.insert(Order(code="ORD001", status="pending",
+                                          user_id=demo_user.id))
+        oneplus = next((x for x in product_dao.find_all()
+                        if x.name == "OnePlus 11"), None)
+        if oneplus is not None and order_id:
+            from models import OrderItem
+            order_item_dao.insert(OrderItem(quantity=1, price=oneplus.price,
+                                            order_id=order_id,
+                                            product_id=oneplus.id))
     if added:
         flash(f"Đã tạo dữ liệu mẫu: thêm {added} điện thoại Trung Quốc.")
     else:
@@ -735,7 +773,8 @@ def products():
                   "Tìm kiếm, sắp xếp bằng cách bấm tiêu đề cột, hoặc chuyển sang xem dạng thẻ.",
                   ["id", "name", "description", "price", "quantity", "category_id"],
                   rows, ["name", "description", "price", "quantity", "category_id"],
-                  "/products/add", "/products/delete", grid=True)
+                  "/products/add", "/products/delete", grid=True,
+                  options={"category_id": [(c.id, f"#{c.id} {c.name}") for c in category_dao.find_all()]})
 
 
 @app.route("/products/add", methods=["POST"])
@@ -786,7 +825,8 @@ def users():
     rows = [(u.id, u.email, u.role) for u in user_dao.find_all()]
     return render("Người dùng", "◉", "Tài khoản đăng nhập hệ thống và vai trò của họ.",
                   ["id", "email", "role"], rows,
-                  ["email", "password", "role"], "/users/add", "/users/delete")
+                  ["email", "password", "role"], "/users/add", "/users/delete",
+                  options={"role": [("customer", "customer (khách)"), ("admin", "admin (quản trị)")]})
 
 
 @app.route("/users/add", methods=["POST"])
@@ -812,7 +852,9 @@ def orders():
     return render("Đơn hàng", "✎", "Đơn của khách, trạng thái pending là đang chờ xử lý.",
                   ["id", "code", "status", "user_id", "created_at"],
                   rows, ["code", "status", "user_id"],
-                  "/orders/add", "/orders/delete")
+                  "/orders/add", "/orders/delete",
+                  options={"status": [("pending", "pending (chờ xử lý)"), ("paid", "paid (đã thanh toán)"), ("shipped", "shipped (đã giao)"), ("cancelled", "cancelled (đã hủy)")],
+                           "user_id": [(u.id, f"#{u.id} {u.email}") for u in user_dao.find_all()]})
 
 
 @app.route("/orders/add", methods=["POST"])
