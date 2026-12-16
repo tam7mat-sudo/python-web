@@ -29,19 +29,31 @@ def main():
         categories = category_dao.find_all()
     category = categories[0]
 
-    products = product_dao.find_all()
-    if not products:
-        product_dao.insert(
-            Product(
-                name="OnePlus 11",
-                description="OnePlus 11 16GB/512GB",
-                price=Decimal("15000000"),
-                quantity=10,
-                view=0,
-                category_id=category.id,
+    # Dien thoai Trung Quoc mau, gia tham khao
+    sample_products = [
+        ("OnePlus 11", "OnePlus 11 16GB/512GB", "15000000", 10),
+        ("Huawei Mate 70 Pro", "Huawei Mate 70 Pro 12GB/512GB", "22000000", 8),
+        ("Huawei Pura 80 Pro", "Huawei Pura 80 Pro 12GB/512GB", "25000000", 6),
+        ("Xiaomi 15 Ultra", "Xiaomi 15 Ultra 16GB/512GB", "30000000", 5),
+        ("Honor Magic7 Pro", "Honor Magic7 Pro 12GB/512GB", "24000000", 7),
+        ("Vivo X200 Pro", "Vivo X200 Pro 16GB/512GB", "22000000", 9),
+        ("OPPO Find X8 Pro", "OPPO Find X8 Pro 16GB/512GB", "23000000", 7),
+        ("realme GT7 Pro", "realme GT7 Pro 12GB/256GB", "18000000", 12),
+    ]
+    existing_names = {p.name for p in product_dao.find_all()}
+    for name, description, price, quantity in sample_products:
+        if name not in existing_names:
+            product_dao.insert(
+                Product(
+                    name=name,
+                    description=description,
+                    price=Decimal(price),
+                    quantity=quantity,
+                    view=0,
+                    category_id=category.id,
+                )
             )
-        )
-        products = product_dao.find_all()
+    products = product_dao.find_all()
     product = products[0]
 
     orders = order_dao.find_all()
