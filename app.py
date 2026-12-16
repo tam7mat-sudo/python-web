@@ -10,8 +10,8 @@ import io
 import os
 from decimal import Decimal, InvalidOperation
 
-from flask import (Flask, Response, redirect, render_template_string,
-                   request, session, url_for)
+from flask import (Flask, Response, flash, redirect,
+                   render_template_string, request, session, url_for)
 
 from dao import CategoryDao, OrderDao, OrderItemDao, ProductDao, UserDao
 from models import Category, Order, Product, User
@@ -30,9 +30,9 @@ ADMIN_PASSWORD = "admin123"
 STYLE = """
 <style>
 *{box-sizing:border-box}
-body{font-family:'Segoe UI',Arial,sans-serif;margin:0;background:#eef1f5;color:#1c2733}
+body{font-family:'Segoe UI',Arial,sans-serif;margin:0;background:linear-gradient(135deg,#eef2ff,#fdf2f8 55%,#ecfeff);color:#1c2733}
 .layout{display:flex;min-height:100vh}
-.sidebar{width:210px;background:linear-gradient(180deg,#0b5ed7,#083b8a);color:#fff;
+.sidebar{width:210px;background:linear-gradient(180deg,#2563eb,#7c3aed 60%,#db2777);color:#fff;
 padding:20px 14px;display:flex;flex-direction:column;gap:6px}
 .sidebar .logo{font-size:26px;font-weight:700;margin:0 6px 4px}
 .sidebar .sub{opacity:.85;font-size:13px;margin:0 6px 18px}
@@ -43,19 +43,37 @@ padding:20px 14px;display:flex;flex-direction:column;gap:6px}
 main{flex:1;padding:24px 28px}
 table{border-collapse:collapse;background:#fff;margin:14px 0;min-width:640px;
 box-shadow:0 1px 4px rgba(0,0,0,.08);border-radius:8px;overflow:hidden}
-th{background:#0b5ed7;color:#fff}
+th{background:linear-gradient(90deg,#2563eb,#7c3aed);color:#fff}
 th,td{padding:9px 14px;text-align:left;border-bottom:1px solid #e3e8ef}
 tr:hover td{background:#f2f7ff}
 form.add{background:#fff;padding:16px;border-radius:8px;display:inline-block;
 box-shadow:0 1px 4px rgba(0,0,0,.08)}
 input{margin:4px;padding:7px;border:1px solid #c9d4e0;border-radius:6px}
 button{padding:7px 16px;cursor:pointer;border:0;border-radius:6px;
-background:#0b5ed7;color:#fff;font-weight:600}
-button:hover{background:#084298}
+background:linear-gradient(90deg,#2563eb,#db2777);color:#fff;font-weight:600;transition:.15s}
+button:hover{filter:brightness(1.15);transform:translateY(-1px)}
 .cards{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 18px}
 .card{background:#fff;border-radius:10px;padding:16px 20px;min-width:150px;flex:1;
 box-shadow:0 1px 4px rgba(0,0,0,.08);text-align:center}
-.card .num{font-size:28px;font-weight:700;color:#0b5ed7}
+.card{transition:.15s}.card:hover{transform:translateY(-3px)}
+.card .num{font-size:28px;font-weight:700;color:#2563eb}
+.card:nth-child(1){border-top:5px solid #2563eb}.card:nth-child(1) .num{color:#2563eb}
+.card:nth-child(2){border-top:5px solid #0891b2}.card:nth-child(2) .num{color:#0891b2}
+.card:nth-child(3){border-top:5px solid #7c3aed}.card:nth-child(3) .num{color:#7c3aed}
+.card:nth-child(4){border-top:5px solid #db2777}.card:nth-child(4) .num{color:#db2777}
+.card:nth-child(5){border-top:5px solid #ea580c}.card:nth-child(5) .num{color:#ea580c}
+.card:nth-child(6){border-top:5px solid #16a34a}.card:nth-child(6) .num{color:#16a34a}
+.flash{background:#dcfce7;border:1px solid #86efac;color:#166534;border-radius:8px;
+padding:10px 14px;margin:0 0 14px;font-weight:600}
+.search{width:320px;padding:9px 12px;border:1px solid #c9d4e0;border-radius:999px;margin:4px 0 6px}
+.bar-row{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:14px}
+.bar-row .name{width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{flex:1;background:#e5e7eb;border-radius:999px;height:14px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:999px;
+background:linear-gradient(90deg,#2563eb,#7c3aed,#db2777)}
+.edit-btn{display:inline-block;padding:6px 12px;border-radius:6px;background:#f59e0b;
+color:#fff;text-decoration:none;font-weight:600;margin-right:6px}
+.edit-btn:hover{filter:brightness(1.1)}
 .card .lbl{color:#5a6b7c;margin-top:4px}
 .boxes{display:flex;gap:14px;flex-wrap:wrap}
 .box{background:#fff;border-radius:10px;padding:16px 20px;flex:1;min-width:260px;
@@ -66,7 +84,7 @@ box-shadow:0 1px 4px rgba(0,0,0,.08)}
 border-radius:999px;color:#0b5ed7;text-decoration:none;font-weight:600}
 .box a:hover{background:#0b5ed7;color:#fff}
 .login-wrap{display:flex;align-items:center;justify-content:center;min-height:100vh}
-.login{background:#fff;border-radius:12px;padding:30px 34px;width:360px;
+.login{background:linear-gradient(180deg,#fff,#fdf2f8);border-radius:12px;padding:30px 34px;width:360px;
 box-shadow:0 4px 18px rgba(0,0,0,.12)}
 .login h2{margin:0 0 6px}
 .login p{color:#5a6b7c;margin:0 0 16px}
@@ -100,12 +118,14 @@ PAGE = """
 <div class="layout">
 """ + SIDEBAR + """
 <main>
+{% for msg in get_flashed_messages() %}<p class="flash">{{ msg }}</p>{% endfor %}
 {% if error %}<p class="err">{{ error }}</p>{% endif %}
 <h3>{{ title }}</h3>
+<input class="search" id="search" placeholder="Tìm kiếm trong bảng..." onkeyup="locBang()">
 <table><tr>{% for c in columns %}<th>{{ c }}</th>{% endfor %}<th></th></tr>
 {% for row in rows %}
 <tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}
-<td><form method="post" action="{{ delete_url }}/{{ row[0] }}"
+<td style="white-space:nowrap"><a class="edit-btn" href="{{ edit_url }}/{{ row[0] }}">Sửa</a><form method="post" action="{{ delete_url }}/{{ row[0] }}" style="display:inline"
 onsubmit="return confirm('Xóa dòng id={{ row[0] }}?')">
 <button type="submit">Xóa</button></form></td></tr>
 {% endfor %}</table>
@@ -115,6 +135,15 @@ onsubmit="return confirm('Xóa dòng id={{ row[0] }}?')">
 </form>
 </main>
 </div>
+<script>
+function locBang(){
+  var q=document.getElementById('search').value.toLowerCase();
+  document.querySelectorAll('table tr').forEach(function(tr,i){
+    if(i===0)return;
+    tr.style.display=tr.textContent.toLowerCase().includes(q)?'':'none';
+  });
+}
+</script>
 </body></html>
 """
 
@@ -126,6 +155,7 @@ DASHBOARD = """
 <div class="layout">
 """ + SIDEBAR + """
 <main>
+{% for msg in get_flashed_messages() %}<p class="flash">{{ msg }}</p>{% endfor %}
 <h3>Tổng quan quản trị</h3>
 <div class="cards">
 {% for lbl, num in cards %}
@@ -142,6 +172,12 @@ DASHBOARD = """
 <div class="box"><h4>Đơn hàng gần đây</h4><ul>
 {% for line in recent_orders %}<li>{{ line }}</li>{% else %}<li>(trống)</li>{% endfor %}
 </ul></div>
+<div class="box"><h4>Tồn kho theo sản phẩm</h4>
+{% for name, qty, pct in chart %}
+<div class="bar-row"><span class="name">{{ name }}</span>
+<span class="bar"><i style="width:{{ pct }}%"></i></span><b>{{ qty }}</b></div>
+{% else %}<p>(trống)</p>{% endfor %}
+</div>
 <div class="box"><h4>Dữ liệu &amp; báo cáo</h4>
 <a href="/export/products.csv">Sản phẩm .csv</a>
 <a href="/export/orders.csv">Đơn hàng .csv</a>
@@ -213,7 +249,9 @@ def logout():
 def render(title, columns, rows, fields, add_url, delete_url, error=None):
     return render_template_string(PAGE, title=title, columns=columns, rows=rows,
                                   fields=fields, add_url=add_url,
-                                  delete_url=delete_url, error=error)
+                                  delete_url=delete_url,
+                                  edit_url=delete_url.replace("/delete", "/edit"),
+                                  error=error)
 
 
 @app.route("/")
@@ -238,6 +276,9 @@ def dashboard():
         most_viewed=[f"{p.name}: {p.view} lượt xem"
                      for p in sorted(products, key=lambda p: p.view, reverse=True)[:5]],
         recent_orders=[f"{o.code}: {o.status}" for o in orders[-5:]],
+        chart=[(p.name, p.quantity,
+                round(p.quantity * 100 / max([x.quantity for x in products] + [1])))
+               for p in products],
     )
 
 
@@ -265,6 +306,7 @@ def seed():
             product_dao.insert(Product(name=name, description=description,
                                        price=Decimal(price), quantity=quantity,
                                        view=0, category_id=category.id))
+    flash("Đã tạo dữ liệu mẫu: 8 điện thoại Trung Quốc.")
     return redirect(url_for("dashboard"))
 
 
@@ -334,12 +376,14 @@ def add_product():
             view=0, category_id=int(f["category_id"])))
     except (InvalidOperation, ValueError, KeyError):
         return "price, quantity, category_id phải là số.", 400
+    flash("Đã lưu thay đổi.")
     return redirect(url_for("products"))
 
 
 @app.route("/products/delete/<int:row_id>", methods=["POST"])
 def delete_product(row_id):
     product_dao.delete(row_id)
+    flash("Đã lưu thay đổi.")
     return redirect(url_for("products"))
 
 
@@ -353,12 +397,14 @@ def categories():
 @app.route("/categories/add", methods=["POST"])
 def add_category():
     category_dao.insert(Category(name=request.form["name"], thumbnail=None))
+    flash("Đã lưu thay đổi.")
     return redirect(url_for("categories"))
 
 
 @app.route("/categories/delete/<int:row_id>", methods=["POST"])
 def delete_category(row_id):
     category_dao.delete(row_id)
+    flash("Đã lưu thay đổi.")
     return redirect(url_for("categories"))
 
 
@@ -374,12 +420,14 @@ def add_user():
     f = request.form
     user_dao.insert(User(email=f["email"], password=f["password"],
                          role=f["role"] or "customer"))
+    flash("Đã lưu thay đổi.")
     return redirect(url_for("users"))
 
 
 @app.route("/users/delete/<int:row_id>", methods=["POST"])
 def delete_user(row_id):
     user_dao.delete(row_id)
+    flash("Đã lưu thay đổi.")
     return redirect(url_for("users"))
 
 
@@ -401,13 +449,119 @@ def add_order():
         return "user_id phải là số.", 400
     order_dao.insert(Order(code=f["code"], status=f["status"] or "pending",
                            user_id=user_id))
+    flash("Đã lưu thay đổi.")
     return redirect(url_for("orders"))
 
 
 @app.route("/orders/delete/<int:row_id>", methods=["POST"])
 def delete_order(row_id):
     order_dao.delete(row_id)
+    flash("Đã lưu thay đổi.")
     return redirect(url_for("orders"))
+
+
+
+EDIT_PAGE = """
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>e_shop - Sửa</title>
+""" + STYLE + """
+</head><body>
+<div class="layout">
+""" + SIDEBAR + """
+<main>
+<h3>{{ title }}</h3>
+<form class="add" method="post">
+{% for name, value in fields %}
+<label style="display:block;margin:8px 0">{{ name }}
+<input name="{{ name }}" value="{{ value }}" style="width:320px"></label>
+{% endfor %}
+<button type="submit">Lưu thay đổi</button>
+<a href="{{ back }}" style="margin-left:10px">Quay lại</a>
+</form>
+</main>
+</div>
+</body></html>
+"""
+
+
+def edit_form(title, fields, back):
+    return render_template_string(EDIT_PAGE, title=title, fields=fields, back=back)
+
+
+@app.route("/products/edit/<int:row_id>", methods=["GET", "POST"])
+def edit_product(row_id):
+    product = product_dao.find(row_id)
+    if product is None:
+        return "Không tìm thấy sản phẩm.", 404
+    if request.method == "POST":
+        f = request.form
+        try:
+            product.name = f["name"]
+            product.description = f["description"] or None
+            product.price = Decimal(f["price"])
+            product.quantity = int(f["quantity"])
+            product.category_id = int(f["category_id"])
+        except (InvalidOperation, ValueError, KeyError):
+            return "price, quantity, category_id phải là số.", 400
+        product_dao.update(product)
+        flash(f"Đã sửa sản phẩm {product.name}.")
+        return redirect(url_for("products"))
+    return edit_form(f"Sửa sản phẩm #{row_id}",
+                     [("name", product.name), ("description", product.description or ""),
+                      ("price", str(product.price)), ("quantity", product.quantity),
+                      ("category_id", product.category_id)], "/products")
+
+
+@app.route("/categories/edit/<int:row_id>", methods=["GET", "POST"])
+def edit_category(row_id):
+    category = category_dao.find(row_id)
+    if category is None:
+        return "Không tìm thấy danh mục.", 404
+    if request.method == "POST":
+        category.name = request.form["name"]
+        category_dao.update(category)
+        flash(f"Đã sửa danh mục {category.name}.")
+        return redirect(url_for("categories"))
+    return edit_form(f"Sửa danh mục #{row_id}", [("name", category.name)], "/categories")
+
+
+@app.route("/users/edit/<int:row_id>", methods=["GET", "POST"])
+def edit_user(row_id):
+    user = user_dao.find(row_id)
+    if user is None:
+        return "Không tìm thấy người dùng.", 404
+    if request.method == "POST":
+        f = request.form
+        user.email = f["email"]
+        if f["password"]:
+            user.password = f["password"]
+        user.role = f["role"] or "customer"
+        user_dao.update(user)
+        flash(f"Đã sửa người dùng {user.email}.")
+        return redirect(url_for("users"))
+    return edit_form(f"Sửa người dùng #{row_id} (mật khẩu để trống = giữ nguyên)",
+                     [("email", user.email), ("password", ""), ("role", user.role)], "/users")
+
+
+@app.route("/orders/edit/<int:row_id>", methods=["GET", "POST"])
+def edit_order(row_id):
+    order = order_dao.find(row_id)
+    if order is None:
+        return "Không tìm thấy đơn hàng.", 404
+    if request.method == "POST":
+        f = request.form
+        try:
+            order.user_id = int(f["user_id"])
+        except (ValueError, KeyError):
+            return "user_id phải là số.", 400
+        order.code = f["code"]
+        order.status = f["status"] or "pending"
+        order_dao.update(order)
+        flash(f"Đã sửa đơn hàng {order.code}.")
+        return redirect(url_for("orders"))
+    return edit_form(f"Sửa đơn hàng #{row_id}",
+                     [("code", order.code), ("status", order.status),
+                      ("user_id", order.user_id)], "/orders")
 
 
 if __name__ == "__main__":
